@@ -18,6 +18,7 @@ import type {
   ForgotPasswordDto,
   ResetPasswordDto,
   VerifyEmailDto,
+  ChangePasswordDto,
 } from './dto/auth.dto.js';
 import {
   RegisterSchema,
@@ -25,8 +26,9 @@ import {
   ForgotPasswordSchema,
   ResetPasswordSchema,
   VerifyEmailSchema,
+  ChangePasswordSchema,
 } from './dto/auth.dto.js';
-import { Public } from '../../common/decorators/auth.decorator.js';
+import { Public, Auth, Skip2FA } from '../../common/decorators/auth.decorator.js';
 
 @Controller('api/v1/auth')
 export class AuthController {
@@ -171,5 +173,17 @@ export class AuthController {
     @Body(new ZodValidationPipe(VerifyEmailSchema)) dto: VerifyEmailDto,
   ) {
     return this.authService.verifyEmail(dto);
+  }
+
+  @Post('change-password')
+  @Auth()
+  @Skip2FA()
+  @HttpCode(HttpStatus.OK)
+  async changePassword(
+    @Body(new ZodValidationPipe(ChangePasswordSchema)) dto: ChangePasswordDto,
+    @Req() req: Request,
+  ) {
+    const userId = (req as any).user.id;
+    return this.authService.changePassword(userId, dto);
   }
 }

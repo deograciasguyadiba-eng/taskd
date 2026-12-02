@@ -20,6 +20,8 @@ import { DisputesModule } from './modules/disputes/disputes.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
 import { TwoFactorModule } from './two-factor/two-factor.module.js';
+import { PaymentsModule } from './modules/payments/payments.module.js';
+import { CommunicationModule } from './modules/communication/communication.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { APP_GUARD, APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
@@ -55,6 +57,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     ReviewsModule,
     DisputesModule,
     ReportsModule,
+    PaymentsModule,
+    CommunicationModule,
     ThrottlerModule.forRoot([
       {
         ttl: 60000,

@@ -2,6 +2,7 @@ import {
   Injectable,
   ConflictException,
   UnauthorizedException,
+  NotFoundException,
   Logger,
   BadRequestException,
 } from '@nestjs/common';
@@ -16,6 +17,7 @@ import type {
   ForgotPasswordDto,
   ResetPasswordDto,
   VerifyEmailDto,
+  ChangePasswordDto,
 } from './dto/auth.dto.js';
 import {
   RegisterSchema,
@@ -23,6 +25,7 @@ import {
   ForgotPasswordSchema,
   ResetPasswordSchema,
   VerifyEmailSchema,
+  ChangePasswordSchema,
 } from './dto/auth.dto.js';
 
 @Injectable()
@@ -521,6 +524,62 @@ export class AuthService {
       );
 
       return { message: 'Email has been verified successfully.' };
+    });
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    const saltRounds = this.configService.getBcryptSaltRounds();
+
+    // Get current password hash
+    const userResult = await this.databaseService.query(
+      `SELECT password_hash FROM identity.users WHERE id = $1`,
+      [userId],
+    );
+
+    if (userResult.rows.length === 0) {
+      throw new NotFoundException('User not found');
+    }
+
+    const user = userResult.rows[0];
+
+    // Verify old password
+    const { compare } = await import('bcryptjs');
+    const isValid = await compare(dto.oldPassword, user.password_hash);
+    if (!isValid) {
+      throw new BadRequestException('Ancien mot de passe incorrect');
+    }
+
+    // Check new password is different from old
+    const isSame = await compare(dto.newPassword, user.password_hash);
+    if (isSame) {
+      throw new BadRequestException('Le nouveau mot de passe doit être différent de l\'ancien');
+    }
+
+    // Hash new password
+    const newPasswordHash = await hash(dto.newPassword, saltRounds);
+
+    return this.databaseService.transaction(async (client) => {
+      await client.query(
+        `UPDATE identity.users SET password_hash = $1, password_changed_at = NOW(), updated_at = NOW() WHERE id = $2`,
+        [newPasswordHash, userId],
+      );
+
+      // Invalidate all sessions except current (force re-login on other devices)
+      // Note: current session token is not known here, so we invalidate all
+      // The user will need to log in again with the new password
+      await client.query(
+        `DELETE FROM identity.sessions WHERE user_id = $1`,
+        [userId],
+      );
+
+      // Create audit log
+      await client.query(
+        `INSERT INTO identity.audit_logs (actor_id, action, target_type, target_id, metadata, created_at)
+         VALUES ($1, $2, $3, $4, $5, NOW())`,
+        [userId, 'PASSWORD_CHANGED', 'user', userId, null],
+      );
+
+      return { message: 'Mot de passe changé avec succès. Toutes les sessions ont été invalidées.' };
     });
   }
 }

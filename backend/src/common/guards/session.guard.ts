@@ -12,6 +12,7 @@ import { ConfigService } from '../../config/config.service.js';
 import { hash } from 'bcryptjs';
 
 export const IS_PUBLIC_KEY = 'isPublic';
+export const SKIP_2FA_KEY = 'skip2fa';
 
 @Injectable()
 export class SessionGuard implements CanActivate {
@@ -30,6 +31,11 @@ export class SessionGuard implements CanActivate {
     if (isPublic) {
       return true;
     }
+
+    const skip2FA = this.reflector.getAllAndOverride<boolean>(SKIP_2FA_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
 
     const request = context.switchToHttp().getRequest<Request>();
     const sessionToken = request.cookies?.['taskd_session'];
@@ -63,7 +69,7 @@ export class SessionGuard implements CanActivate {
       throw new ForbiddenException('Account is inactive');
     }
 
-    if (!session.is_2fa_verified) {
+    if (!skip2FA && !session.is_2fa_verified) {
       throw new UnauthorizedException('2FA verification required');
     }
 

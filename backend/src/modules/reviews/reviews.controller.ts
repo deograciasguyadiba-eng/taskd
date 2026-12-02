@@ -12,7 +12,6 @@ import {
   Req,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import type { Request } from 'express';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { ReviewsService } from './reviews.service.js';
 import { CreateReviewSchema } from './dto/reviews.dto.js';

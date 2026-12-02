@@ -1,11 +1,15 @@
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service.js';
+import { ConfigService } from '../../config/config.service.js';
 import { hash } from 'bcryptjs';
 import type { RevokeSessionDto } from './dto/sessions.dto.js';
 
 @Injectable()
 export class SessionsService {
-  constructor(private readonly databaseService: DatabaseService) {}
+  constructor(
+    private readonly databaseService: DatabaseService,
+    private readonly configService: ConfigService,
+  ) {}
 
   async getMySessions(userId: string) {
     const result = await this.databaseService.query(
@@ -59,7 +63,7 @@ export class SessionsService {
   }
 
   async revokeAllSessionsExceptCurrent(userId: string, currentSessionId: string | null) {
-    const saltRounds = 12; // Default bcrypt salt rounds
+    const saltRounds = this.configService.getBcryptSaltRounds();
 
     if (currentSessionId) {
       const tokenHash = await hash(currentSessionId, saltRounds);
