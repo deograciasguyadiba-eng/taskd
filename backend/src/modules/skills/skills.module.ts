@@ -1,0 +1,13 @@
+import { Module } from '@nestjs/common';
+import { SkillsController } from './skills.controller.js';
+import { SkillsService } from './skills.service.js';
+import { DatabaseModule } from '../../database/database.module.js';
+import { AppConfigModule } from '../../config/config.module.js';
+
+@Module({
+  imports: [DatabaseModule, AppConfigModule],
+  controllers: [SkillsController],
+  providers: [SkillsService],
+  exports: [SkillsService],
+})
+export class SkillsModule {}
