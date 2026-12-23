@@ -7,7 +7,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { compare, hash } from 'bcryptjs';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { DatabaseService } from '../../database/database.service.js';
 import { ConfigService } from '../../config/config.service.js';
 import { TwoFactorService } from '../../two-factor/two-factor.service.js';
@@ -181,7 +181,7 @@ export class AuthService {
 
     // Create session
     const sessionToken = randomBytes(32).toString('hex');
-    const tokenHash = await hash(sessionToken, saltRounds);
+    const tokenHash = createHash('sha256').update(sessionToken).digest('hex');
 
     let expiresAt: Date;
     let is2faVerified: boolean;
@@ -263,10 +263,13 @@ export class AuthService {
       throw new BadRequestException('Invalid verification code');
     }
 
-    // Activate the session
+    // Rotate the temporary pre-2FA credential into a fresh authenticated token.
+    const sessionToken = randomBytes(32).toString('hex');
+    const tokenHash = createHash('sha256').update(sessionToken).digest('hex');
+    const expiresAt = new Date(Date.now() + this.configService.getSessionMaxAge());
     await this.databaseService.query(
-      `UPDATE identity.sessions SET is_2fa_verified = TRUE, expires_at = $1 WHERE id = $2`,
-      [new Date(Date.now() + this.configService.getSessionMaxAge()), sessionId],
+      `UPDATE identity.sessions SET token_hash = $1, is_2fa_verified = TRUE, expires_at = $2 WHERE id = $3`,
+      [tokenHash, expiresAt, sessionId],
     );
 
     // Create audit log
@@ -277,14 +280,13 @@ export class AuthService {
     );
 
     return {
-      sessionToken: session.token_hash, // Return the hash as the token for cookie setting
-      expiresAt: new Date(Date.now() + this.configService.getSessionMaxAge()),
+      sessionToken,
+      expiresAt,
     };
   }
 
   async logout(sessionToken: string) {
-    const saltRounds = this.configService.getBcryptSaltRounds();
-    const tokenHash = await hash(sessionToken, saltRounds);
+    const tokenHash = createHash('sha256').update(sessionToken).digest('hex');
 
     await this.databaseService.query(
       `DELETE FROM identity.sessions WHERE token_hash = $1`,
@@ -293,8 +295,7 @@ export class AuthService {
   }
 
   async getSession(sessionToken: string) {
-    const saltRounds = this.configService.getBcryptSaltRounds();
-    const tokenHash = await hash(sessionToken, saltRounds);
+    const tokenHash = createHash('sha256').update(sessionToken).digest('hex');
 
     const result = await this.databaseService.query(
       `SELECT s.id, s.user_id, s.expires_at, u.email, u.first_name, u.last_name, u.is_active, u.is_suspended, u.is_verified, u.email_verified
@@ -331,8 +332,7 @@ export class AuthService {
   }
 
   async revokeSession(sessionToken: string) {
-    const saltRounds = this.configService.getBcryptSaltRounds();
-    const tokenHash = await hash(sessionToken, saltRounds);
+    const tokenHash = createHash('sha256').update(sessionToken).digest('hex');
 
     await this.databaseService.query(
       `DELETE FROM identity.sessions WHERE token_hash = $1`,
@@ -341,10 +341,8 @@ export class AuthService {
   }
 
   async revokeAllSessionsExcept(userId: string, currentToken: string | null) {
-    const saltRounds = this.configService.getBcryptSaltRounds();
-
     if (currentToken) {
-      const tokenHash = await hash(currentToken, saltRounds);
+      const tokenHash = createHash('sha256').update(currentToken).digest('hex');
       await this.databaseService.query(
         `DELETE FROM identity.sessions WHERE user_id = $1 AND token_hash != $2`,
         [userId, tokenHash],

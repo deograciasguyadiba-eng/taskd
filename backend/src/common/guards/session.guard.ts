@@ -8,8 +8,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
 import { DatabaseService } from '../../database/database.service.js';
-import { ConfigService } from '../../config/config.service.js';
-import { hash } from 'bcryptjs';
+import { createHash } from 'node:crypto';
 
 export const IS_PUBLIC_KEY = 'isPublic';
 export const SKIP_2FA_KEY = 'skip2fa';
@@ -19,7 +18,6 @@ export class SessionGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly databaseService: DatabaseService,
-    private readonly configService: ConfigService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -44,8 +42,9 @@ export class SessionGuard implements CanActivate {
       throw new UnauthorizedException('Authentication required');
     }
 
-    const saltRounds = this.configService.getBcryptSaltRounds();
-    const hashedToken = await hash(sessionToken, saltRounds);
+    // Session tokens are high-entropy random values; SHA-256 is deterministic
+    // and allows indexed lookup (bcrypt is intentionally reserved for passwords).
+    const hashedToken = createHash('sha256').update(sessionToken).digest('hex');
 
     const result = await this.databaseService.query(
       `SELECT s.id, s.user_id, s.expires_at, u.is_active, u.is_suspended, s.is_2fa_verified

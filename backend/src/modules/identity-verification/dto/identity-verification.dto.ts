@@ -5,7 +5,7 @@ export const RequestVerificationSchema = z.object({
 });
 
 export const VerifyPhoneSchema = z.object({
-  code: z.string().length(6, 'Code must be 6 digits'),
+  code: z.string().regex(/^\d{6}$/, 'Code must be exactly 6 digits'),
 });
 
 export const DecisionSchema = z.object({

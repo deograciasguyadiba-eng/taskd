@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ForbiddenException, ConflictException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, ConflictException, BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service.js';
 import { randomBytes } from 'node:crypto';
 import type { RequestVerificationDto, VerifyPhoneDto, DecisionDto } from './dto/identity-verification.dto.js';
@@ -69,21 +69,12 @@ export class IdentityVerificationService {
     };
   }
 
-  async verifyPhone(userId: string, dto: VerifyPhoneDto) {
-    // In a real implementation, this would verify against a stored phone verification code
-    // sent via SMS. For now, we validate the code format and return success.
-    // The code is 6 digits, valid for 5 minutes.
-    // Max 5 sends per hour, 3 wrong codes invalidate, new send after 60 seconds.
-    // These limits would be enforced by a phone_verifications table.
-    
-    // For now, accept any 6-digit code as valid (placeholder for SMS integration)
-    await this.databaseService.query(
-      `INSERT INTO identity.audit_logs (actor_id, action, target_type, target_id, metadata, created_at)
-       VALUES ($1, $2, $3, $4, $5, NOW())`,
-      [userId, 'PHONE_VERIFIED', 'user', userId, JSON.stringify({ code: dto.code })],
+  async verifyPhone(_userId: string, _dto: VerifyPhoneDto) {
+    // Do not mark a phone number as verified until an SMS provider and a
+    // persisted, expiring one-time challenge are configured.
+    throw new ServiceUnavailableException(
+      'Phone verification is not configured. An SMS verification provider is required.',
     );
-
-    return { message: 'Phone verified successfully' };
   }
 
   async getPendingVerifications(page: number, limit: number) {
