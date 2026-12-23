@@ -4,9 +4,11 @@
  * Exécute les fichiers SQL de migration dans l'ordre de version
  */
 
-import { createClient } from 'pg';
+import pg from 'pg';
 import fs from 'node:fs';
 import path from 'node:path';
+
+const { Client } = pg;
 
 const MIGRATIONS_DIR = path.join(process.cwd(), 'src', 'database', 'migrations');
 
@@ -76,7 +78,8 @@ async function runMigration(client, filename) {
 
 async function main() {
   const databaseUrl = await getDatabaseUrl();
-  const client = await createClient({ connectionString: databaseUrl }).connect();
+  const client = new Client({ connectionString: databaseUrl });
+  await client.connect();
 
   try {
     await ensureMigrationTable(client);

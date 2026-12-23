@@ -6,7 +6,7 @@ import {
   Logger,
   BadRequestException,
 } from '@nestjs/common';
-import { compare, hash } from 'bcryptjs';
+import bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { DatabaseService } from '../../database/database.service.js';
 import { ConfigService } from '../../config/config.service.js';
@@ -51,7 +51,7 @@ export class AuthService {
       throw new ConflictException('An account with this email already exists');
     }
 
-    const passwordHash = await hash(dto.password, saltRounds);
+    const passwordHash = await bcrypt.hash(dto.password, saltRounds);
 
     return this.databaseService.transaction(async (client) => {
       // Create user
@@ -73,7 +73,7 @@ export class AuthService {
 
       // Create email verification token
       const verifyToken = randomBytes(32).toString('hex');
-      const verifyTokenHash = await hash(verifyToken, saltRounds);
+      const verifyTokenHash = await bcrypt.hash(verifyToken, saltRounds);
       const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
 
       await client.query(
@@ -151,7 +151,7 @@ export class AuthService {
     }
 
     // Verify password
-    const isPasswordValid = await compare(dto.password, user.password_hash);
+    const isPasswordValid = await bcrypt.compare(dto.password, user.password_hash);
 
     if (!isPasswordValid) {
       await this.databaseService.query(
@@ -390,7 +390,7 @@ export class AuthService {
 
     // Create reset token
     const resetToken = randomBytes(32).toString('hex');
-    const tokenHash = await hash(resetToken, saltRounds);
+    const tokenHash = await bcrypt.hash(resetToken, saltRounds);
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
 
     await this.databaseService.query(
@@ -426,7 +426,7 @@ export class AuthService {
     // Compare token against each stored hash to find the matching user
     let matchingReset: { id: string; user_id: string } | null = null;
     for (const row of resetResult.rows) {
-      const isValid = await compare(dto.token, row.token_hash);
+      const isValid = await bcrypt.compare(dto.token, row.token_hash);
       if (isValid) {
         matchingReset = { id: row.id, user_id: row.user_id };
         break;
@@ -440,7 +440,7 @@ export class AuthService {
     const reset = matchingReset;
 
     // Update password and invalidate all sessions
-    const passwordHash = await hash(dto.password, saltRounds);
+    const passwordHash = await bcrypt.hash(dto.password, saltRounds);
 
     return this.databaseService.transaction(async (client) => {
       await client.query(
@@ -488,7 +488,7 @@ export class AuthService {
     // Compare token against each stored hash to find the matching user
     let matchingVerification: { id: string; user_id: string } | null = null;
     for (const row of verifyResult.rows) {
-      const isValid = await compare(dto.token, row.token_hash);
+      const isValid = await bcrypt.compare(dto.token, row.token_hash);
       if (isValid) {
         matchingVerification = { id: row.id, user_id: row.user_id };
         break;
@@ -554,7 +554,7 @@ export class AuthService {
     }
 
     // Hash new password
-    const newPasswordHash = await hash(dto.newPassword, saltRounds);
+    const newPasswordHash = await bcrypt.hash(dto.newPassword, saltRounds);
 
     return this.databaseService.transaction(async (client) => {
       await client.query(

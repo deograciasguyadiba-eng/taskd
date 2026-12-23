@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, ForbiddenException, ConflictException, BadRequestException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service.js';
 import { ConfigService } from '../config/config.service.js';
-import { hash, compare } from 'bcryptjs';
+import bcrypt from 'bcryptjs';
 import { randomBytes } from 'node:crypto';
 import { createCipheriv, createDecipheriv, scrypt } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -65,7 +65,7 @@ export class TwoFactorService {
     }
 
     const user = userResult.rows[0];
-    const isValid = await compare(dto.password, user.password_hash);
+    const isValid = await bcrypt.compare(dto.password, user.password_hash);
     if (!isValid) {
       throw new BadRequestException('Invalid password');
     }
@@ -106,7 +106,7 @@ export class TwoFactorService {
 
     // Generate backup codes
     const backupCodes = generateBackupCodes();
-    const hashedBackupCodes = await Promise.all(backupCodes.map(code => hash(code, 12)));
+    const hashedBackupCodes = await Promise.all(backupCodes.map(code => bcrypt.hash(code, 12)));
     await this.databaseService.query(
       `UPDATE identity.two_factor_secrets SET backup_codes = $1 WHERE user_id = $2`,
       [JSON.stringify(hashedBackupCodes), userId],
@@ -140,7 +140,7 @@ export class TwoFactorService {
 
     // Generate backup codes
     const backupCodes = generateBackupCodes();
-    const hashedBackupCodes = await Promise.all(backupCodes.map(code => hash(code, 12)));
+    const hashedBackupCodes = await Promise.all(backupCodes.map(code => bcrypt.hash(code, 12)));
 
     await this.databaseService.query(
       `INSERT INTO identity.two_factor_secrets (user_id, encrypted_secret, backup_codes, is_enabled, created_at, updated_at)
@@ -172,7 +172,7 @@ export class TwoFactorService {
     }
 
     const user = userResult.rows[0];
-    const isValid = await compare(dto.password, user.password_hash);
+    const isValid = await bcrypt.compare(dto.password, user.password_hash);
     if (!isValid) {
       throw new BadRequestException('Invalid password');
     }
@@ -252,7 +252,7 @@ export class TwoFactorService {
     }
 
     const backupCodes: string[] = JSON.parse(result.rows[0].backup_codes);
-    const codeHash = await hash(code, 12);
+    const codeHash = await bcrypt.hash(code, 12);
 
     const codeIndex = backupCodes.findIndex(hashedCode => {
       // Compare by re-hashing (we stored bcrypt hashes)
@@ -261,7 +261,7 @@ export class TwoFactorService {
 
     // Actually, we stored bcrypt hashes, so we need to compare each
     for (const hashedCode of backupCodes) {
-      const isValid = await compare(code, hashedCode);
+      const isValid = await bcrypt.compare(code, hashedCode);
       if (isValid) {
         // Remove used backup code
         const updatedCodes = backupCodes.filter(c => c !== hashedCode);

@@ -1,4 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import { AppService } from './app.service.js';
 import { Public } from './common/decorators/auth.decorator.js';
 
@@ -8,6 +9,7 @@ export class AppController {
 
   @Get('health')
   @Public()
+  @SkipThrottle()
   getHealth() {
     return { status: 'ok', service: 'taskd-identity-service', timestamp: new Date().toISOString() };
   }

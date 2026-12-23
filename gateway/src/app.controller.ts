@@ -14,6 +14,7 @@ import {
   UseGuards,
   NotFoundException,
 } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { AuthGuard } from './auth.guard.js';
 import { Public } from './auth.guard.js';
@@ -35,6 +36,7 @@ export class AppController {
 
   @Get('health')
   @Public()
+  @SkipThrottle()
   async getHealth(@Res() res: Response) {
     try {
       const response = await fetch(`${BACKEND_URL}/health`);

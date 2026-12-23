@@ -1,0 +1,30 @@
+# Dependencies
+**/node_modules/
+
+# Build outputs
+**/dist/
+**/build/
+**/coverage/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Logs
+**/logs/
+*.log
+.temp/
+.tmp/
+
+# TypeScript cache
+*.tsbuildinfo
+
+# Git
+.git/
+
+# IDE
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

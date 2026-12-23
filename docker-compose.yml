@@ -1,0 +1,103 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: taskd-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-taskd}
+      POSTGRES_USER: ${POSTGRES_USER:-taskd_identity}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-taskd_identity} -d ${POSTGRES_DB:-taskd}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - taskd-network
+
+  migrations:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: migrations
+    container_name: taskd-migrations
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${BACKEND_DATABASE_URL}
+    networks:
+      - taskd-network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: taskd-backend
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: ${BACKEND_DATABASE_URL}
+      DB_POOL_MAX: ${BACKEND_DB_POOL_MAX:-20}
+      DB_IDLE_TIMEOUT: ${BACKEND_DB_IDLE_TIMEOUT:-30000}
+      DB_CONNECTION_TIMEOUT: ${BACKEND_DB_CONNECTION_TIMEOUT:-5000}
+      BCRYPT_SALT_ROUNDS: ${BACKEND_BCRYPT_SALT_ROUNDS:-12}
+      SESSION_SECRET: ${BACKEND_SESSION_SECRET}
+      SESSION_COOKIE_NAME: ${BACKEND_SESSION_COOKIE_NAME:-taskd_session}
+      SESSION_MAX_AGE: ${BACKEND_SESSION_MAX_AGE:-604800000}
+      JWT_SECRET: ${BACKEND_JWT_SECRET}
+      JWT_EXPIRES_IN: ${BACKEND_JWT_EXPIRES_IN:-15m}
+      TOTP_ENCRYPTION_KEY: ${BACKEND_TOTP_ENCRYPTION_KEY}
+      CORS_ORIGIN: ${BACKEND_CORS_ORIGIN}
+      PORT: ${BACKEND_PORT:-3000}
+      NODE_ENV: ${BACKEND_NODE_ENV:-production}
+      OBSERVE_APP_KEY: ${BACKEND_OBSERVE_APP_KEY:-}
+      OBSERVE_APP_SECRET: ${BACKEND_OBSERVE_APP_SECRET:-}
+    ports:
+      - "${BACKEND_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+    networks:
+      - taskd-network
+
+  gateway:
+    build:
+      context: ./gateway
+      dockerfile: Dockerfile
+    container_name: taskd-gateway
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      PORT: ${GATEWAY_PORT:-4000}
+      BACKEND_URL: ${GATEWAY_BACKEND_URL}
+      CORS_ORIGIN: ${GATEWAY_CORS_ORIGIN}
+      NODE_ENV: ${GATEWAY_NODE_ENV:-production}
+    ports:
+      - "${GATEWAY_PORT:-4000}:4000"
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:4000/health"]
+      interval: 30s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+    networks:
+      - taskd-network
+
+networks:
+  taskd-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
